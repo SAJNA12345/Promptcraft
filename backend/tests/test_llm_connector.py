@@ -16,13 +16,35 @@ from app.services.llm_connector import (
 
 
 def test_list_providers_hides_keys_and_reports_env_status() -> None:
-    settings = Settings(gemini_api_key="fake-gemini-key", groq_api_key="", openai_api_key="")
+    settings = Settings(gemini_api_key="fake-gemini-key", groq_api_key="", openrouter_api_key="", openai_api_key="")
     connector = LLMConnector(settings=settings)
     providers = {p.id: p for p in connector.list_providers()}
 
     assert providers[LLMProvider.GEMINI].configured_in_env is True
+    assert providers[LLMProvider.GEMINI].default_model == "gemini-3.5-flash-lite"
+    assert "gemini-3.5-flash-lite" in providers[LLMProvider.GEMINI].models
     assert providers[LLMProvider.GROQ].configured_in_env is False
+    assert providers[LLMProvider.OPENROUTER].configured_in_env is False
     assert providers[LLMProvider.OLLAMA].requires_api_key is False
+
+
+@pytest.mark.asyncio
+async def test_gemini_adapter_uses_default_flash_lite_and_parses_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def mock_post_with_retry(self, url, *, headers, json_body, params=None):
+        assert url.endswith("/gemini-3.5-flash-lite:generateContent")
+        assert headers["x-goog-api-key"] == "test-gemini-key"
+        return {
+            "candidates": [{"content": {"parts": [{"text": "Mocked Gemini answer"}]}}],
+            "usageMetadata": {"promptTokenCount": 8, "candidatesTokenCount": 6, "totalTokenCount": 14},
+        }
+
+    monkeypatch.setattr(GeminiAdapter, "_post_with_retry", mock_post_with_retry)
+    connector = LLMConnector(settings=Settings(gemini_api_key="test-gemini-key"))
+    resp = await connector.generate(LLMProvider.GEMINI, "Hello Gemini")
+
+    assert resp.text == "Mocked Gemini answer"
+    assert resp.model == "gemini-3.5-flash-lite"
+    assert resp.total_tokens == 14
 
 
 @pytest.mark.asyncio
@@ -130,7 +152,7 @@ def test_llm_routes_require_auth_and_run_prompt(monkeypatch: pytest.MonkeyPatch)
         return LLMResponse(
             text="Mocked studio completion",
             provider=provider,
-            model=kwargs.get("model") or "gemini-2.5-flash",
+            model=kwargs.get("model") or "gemini-3.5-flash-lite",
             latency_ms=42,
             input_tokens=15,
             output_tokens=10,
@@ -155,7 +177,7 @@ def test_llm_routes_require_auth_and_run_prompt(monkeypatch: pytest.MonkeyPatch)
 
         providers = client.get("/api/llm/providers", headers=headers)
         assert providers.status_code == 200
-        assert len(providers.json()) == 4
+        assert len(providers.json()) == 5
 
         run_resp = client.post(
             "/api/llm/run",

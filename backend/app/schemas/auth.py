@@ -1,13 +1,19 @@
 """Authentication request and response schemas."""
 
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field
 
 
 class UserRegisterRequest(BaseModel):
     """Payload to register a new user account."""
 
-    name: str = Field(..., min_length=2, max_length=120, examples=["Aarav Sharma"])
+    name: str = Field(
+        ...,
+        min_length=2,
+        max_length=120,
+        validation_alias=AliasChoices("name", "username"),
+        examples=["Aarav Sharma"],
+    )
     email: EmailStr = Field(..., examples=["aarav@example.com"])
     password: str = Field(..., min_length=8, max_length=128, examples=["SecurePass123!"])
 

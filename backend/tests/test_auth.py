@@ -80,3 +80,23 @@ def test_duplicate_email_and_invalid_login() -> None:
         assert bad.status_code == 401
     finally:
         app.dependency_overrides.clear()
+
+
+def test_register_accepts_username_alias_and_validates() -> None:
+    client = _setup_client()
+    try:
+        reg = client.post(
+            "/api/auth/register",
+            json={"username": "Priya Nair", "email": "priya@example.com", "password": "Password123!"},
+        )
+        assert reg.status_code == 201
+        assert reg.json()["user"]["name"] == "Priya Nair"
+
+        invalid = client.post(
+            "/api/auth/register",
+            json={"name": "A", "email": "not-an-email", "password": "123"},
+        )
+        assert invalid.status_code == 422
+        assert isinstance(invalid.json()["detail"], list)
+    finally:
+        app.dependency_overrides.clear()

@@ -18,12 +18,13 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     default_llm_provider: str = "gemini"
-    default_llm_model: str = "gemini-2.5-flash"
+    default_llm_model: str = "gemini-3.5-flash-lite"
     llm_timeout_seconds: float = 30.0
     llm_max_retries: int = 2
 
     gemini_api_key: str = ""
     groq_api_key: str = ""
+    openrouter_api_key: str = ""
     openai_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
 

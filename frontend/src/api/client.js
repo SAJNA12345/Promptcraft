@@ -20,6 +20,41 @@ export class ApiError extends Error {
   }
 }
 
+export function formatApiError(data, status) {
+  const detail = data?.detail ?? data?.message;
+
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object") {
+          const pathParts = Array.isArray(item.loc)
+            ? item.loc.filter((part) => part !== "body" && part !== "query" && part !== "path")
+            : [];
+          const field = pathParts.length > 0 ? String(pathParts[pathParts.length - 1]).replace(/_/g, " ") : "";
+          const msg = item.msg || "Invalid value";
+          return field ? `${field.charAt(0).toUpperCase() + field.slice(1)}: ${msg}` : msg;
+        }
+        return null;
+      })
+      .filter(Boolean);
+
+    if (messages.length > 0) {
+      return messages.join(" • ");
+    }
+  }
+
+  if (typeof detail === "string" && detail.trim()) {
+    return detail;
+  }
+
+  if (detail && typeof detail === "object") {
+    return detail.message || detail.msg || `Request failed (${status})`;
+  }
+
+  return `Request failed (${status})`;
+}
+
 export async function apiRequest(path, { method = "GET", body, headers = {} } = {}) {
   const token = getStoredToken();
   const finalHeaders = {
@@ -49,8 +84,7 @@ export async function apiRequest(path, { method = "GET", body, headers = {} } = 
     if (response.status === 401) {
       setStoredToken(null);
     }
-    const detail = data?.detail || data?.message || `Request failed (${response.status})`;
-    throw new ApiError(typeof detail === "string" ? detail : JSON.stringify(detail), response.status);
+    throw new ApiError(formatApiError(data, response.status), response.status);
   }
 
   return data;

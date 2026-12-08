@@ -72,7 +72,7 @@ export default function PromptStudioPage() {
   // Provider / right panel state
   const [providers, setProviders] = useState([]);
   const [provider, setProvider] = useState("gemini");
-  const [model, setModel] = useState("gemini-2.5-flash");
+  const [model, setModel] = useState("gemini-3.5-flash-lite");
   const [sessionApiKey, setSessionApiKey] = useState("");
   const [editablePrompt, setEditablePrompt] = useState("");
 

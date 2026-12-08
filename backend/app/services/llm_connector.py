@@ -71,12 +71,17 @@ class LLMResponse:
 
 # Approximate per-1M token USD pricing (free tiers are $0.00 where applicable)
 MODEL_PRICING_PER_1M: Dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash-lite": (0.0, 0.0),
+    "gemini-3.5-flash": (0.0, 0.0),
     "gemini-2.5-flash": (0.0, 0.0),
     "gemini-2.0-flash": (0.0, 0.0),
     "gemini-2.5-pro": (1.25, 10.0),
     "llama-3.3-70b-versatile": (0.0, 0.0),
     "llama-3.1-8b-instant": (0.0, 0.0),
     "mixtral-8x7b-32768": (0.0, 0.0),
+    "meta-llama/llama-3.3-70b-instruct:free": (0.0, 0.0),
+    "google/gemma-3-27b-it:free": (0.0, 0.0),
+    "qwen/qwen3-14b:free": (0.0, 0.0),
     "gpt-4o-mini": (0.15, 0.60),
     "gpt-4.1-mini": (0.40, 1.60),
 }
@@ -84,8 +89,14 @@ MODEL_PRICING_PER_1M: Dict[str, tuple[float, float]] = {
 PROVIDER_CATALOG: Dict[LLMProvider, Dict[str, Any]] = {
     LLMProvider.GEMINI: {
         "name": "Google Gemini",
-        "default_model": "gemini-2.5-flash",
-        "models": ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"],
+        "default_model": "gemini-3.5-flash-lite",
+        "models": [
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-2.5-flash",
+            "gemini-2.0-flash",
+            "gemini-2.5-pro",
+        ],
         "requires_api_key": True,
         "is_local": False,
         "free_tier_note": "Free tier available via Google AI Studio (GEMINI_API_KEY).",
@@ -97,6 +108,18 @@ PROVIDER_CATALOG: Dict[LLMProvider, Dict[str, Any]] = {
         "requires_api_key": True,
         "is_local": False,
         "free_tier_note": "Free developer tier with ultra-fast inference (GROQ_API_KEY).",
+    },
+    LLMProvider.OPENROUTER: {
+        "name": "OpenRouter",
+        "default_model": "meta-llama/llama-3.3-70b-instruct:free",
+        "models": [
+            "meta-llama/llama-3.3-70b-instruct:free",
+            "google/gemma-3-27b-it:free",
+            "qwen/qwen3-14b:free",
+        ],
+        "requires_api_key": True,
+        "is_local": False,
+        "free_tier_note": "Free ':free' community models via OpenRouter (OPENROUTER_API_KEY).",
     },
     LLMProvider.OPENAI: {
         "name": "OpenAI",
@@ -352,7 +375,12 @@ class OpenAICompatibleAdapter(BaseLLMAdapter):
         max_tokens: int = 1024,
     ) -> LLMResponse:
         if not self.api_key:
-            env_var = "GROQ_API_KEY" if self.provider == LLMProvider.GROQ else "OPENAI_API_KEY"
+            env_vars = {
+                LLMProvider.GROQ: "GROQ_API_KEY",
+                LLMProvider.OPENROUTER: "OPENROUTER_API_KEY",
+                LLMProvider.OPENAI: "OPENAI_API_KEY",
+            }
+            env_var = env_vars.get(self.provider, "API_KEY")
             raise LLMConfigurationError(
                 f"{self.provider.value.title()} API key is missing. Set {env_var} in backend/.env or provide a session key."
             )
@@ -363,13 +391,17 @@ class OpenAICompatibleAdapter(BaseLLMAdapter):
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
 
+        request_headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.api_key}",
+        }
+        if self.provider == LLMProvider.OPENROUTER:
+            request_headers["X-Title"] = "PromptCraft"
+
         start = time.perf_counter()
         data = await self._post_with_retry(
             f"{self.base_url}/chat/completions",
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}",
-            },
+            headers=request_headers,
             json_body={
                 "model": selected_model,
                 "messages": messages,
@@ -545,6 +577,7 @@ class LLMConnector:
         env_configured = {
             LLMProvider.GEMINI: bool(self.settings.gemini_api_key.strip()),
             LLMProvider.GROQ: bool(self.settings.groq_api_key.strip()),
+            LLMProvider.OPENROUTER: bool(self.settings.openrouter_api_key.strip()),
             LLMProvider.OPENAI: bool(self.settings.openai_api_key.strip()),
             LLMProvider.OLLAMA: bool(self.settings.ollama_base_url.strip()),
         }
@@ -584,6 +617,14 @@ class LLMConnector:
                 provider=LLMProvider.GROQ,
                 api_key=key,
                 base_url="https://api.groq.com/openai/v1",
+                **common,
+            )
+        if provider == LLMProvider.OPENROUTER:
+            key = api_key_override or self.settings.openrouter_api_key
+            return OpenAICompatibleAdapter(
+                provider=LLMProvider.OPENROUTER,
+                api_key=key,
+                base_url="https://openrouter.ai/api/v1",
                 **common,
             )
         if provider == LLMProvider.OPENAI:

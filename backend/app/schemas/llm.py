@@ -10,6 +10,7 @@ class LLMProvider(str, Enum):
 
     GEMINI = "gemini"
     GROQ = "groq"
+    OPENROUTER = "openrouter"
     OPENAI = "openai"
     OLLAMA = "ollama"
 
